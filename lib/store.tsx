@@ -1,8 +1,6 @@
 'use client';
 import { createContext, useContext, useReducer, useEffect, Dispatch, ReactNode } from 'react';
 import { AppState, Transaction, SavingsGoal, Subscription } from './types';
-import { DEFAULT_TRANSACTIONS, DEFAULT_SAVINGS_GOALS, DEFAULT_SUBSCRIPTIONS } from './constants';
-
 type Action =
   | { type: 'ADD_TRANSACTION'; payload: Transaction }
   | { type: 'UPDATE_TRANSACTION'; payload: Transaction }
@@ -17,11 +15,11 @@ type Action =
   | { type: 'LOAD_STATE'; payload: AppState };
 
 const initialState: AppState = {
-  transactions: DEFAULT_TRANSACTIONS,
-  savingsGoals: DEFAULT_SAVINGS_GOALS,
-  subscriptions: DEFAULT_SUBSCRIPTIONS,
+  transactions: [],
+  savingsGoals: [],
+  subscriptions: [],
   budgets: [],
-  monthlyIncome: 4600,
+  monthlyIncome: 0,
   currency: 'USD',
   colorScheme: 'dark',
 };
