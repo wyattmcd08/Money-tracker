@@ -47,8 +47,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initialState);
 
   useEffect(() => {
+    // Remove old key so stale demo data is never loaded
+    localStorage.removeItem('finance-app-state');
     try {
-      const saved = localStorage.getItem('finance-app-state');
+      const saved = localStorage.getItem('finova-state-v2');
       if (saved) {
         dispatch({ type: 'LOAD_STATE', payload: JSON.parse(saved) });
       }
@@ -56,7 +58,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('finance-app-state', JSON.stringify(state));
+    localStorage.setItem('finova-state-v2', JSON.stringify(state));
   }, [state]);
 
   return <StoreContext.Provider value={{ state, dispatch }}>{children}</StoreContext.Provider>;
