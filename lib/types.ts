@@ -1,58 +1,77 @@
-export type TransactionType = 'income' | 'expense';
-export type CategoryId = 'food' | 'gas' | 'shopping' | 'entertainment' | 'subscriptions' | 'car' | 'travel' | 'savings' | 'investments' | 'miscellaneous' | 'income' | 'housing' | 'health';
+export type CategoryId =
+  | "food"
+  | "gas"
+  | "shopping"
+  | "entertainment"
+  | "subscriptions"
+  | "car"
+  | "travel"
+  | "savings"
+  | "investments"
+  | "misc";
+
+export type TxType = "expense" | "income";
 
 export interface Transaction {
   id: string;
+  type: TxType;
   amount: number;
-  type: TransactionType;
   category: CategoryId;
-  description: string;
-  date: string; // ISO string
-  recurring: boolean;
-  notes?: string;
+  note?: string;
+  /** ISO date string (yyyy-MM-dd) */
+  date: string;
+  recurring?: boolean;
+  /** Set when this transaction funds a savings goal */
+  goalId?: string;
 }
 
-export interface Category {
-  id: CategoryId;
-  name: string;
-  icon: string;
-  color: string;
-  gradient: string[];
-}
-
-export interface SavingsGoal {
+export interface Goal {
   id: string;
   name: string;
-  targetAmount: number;
-  currentAmount: number;
+  emoji: string;
+  target: number;
+  saved: number;
+  /** ISO date string (yyyy-MM-dd) */
   deadline?: string;
-  icon: string;
   color: string;
-  gradient: string[];
 }
 
 export interface Subscription {
   id: string;
   name: string;
   amount: number;
-  dueDay: number; // 1-31, day of month
+  /** Day of month the payment is due (1–28) */
+  dueDay: number;
   category: CategoryId;
-  icon: string;
-  color: string;
-  active: boolean;
+  emoji: string;
 }
 
-export interface Budget {
-  categoryId: CategoryId;
-  monthlyLimit: number;
+export type ThemeMode = "dark" | "light" | "system";
+
+export interface Settings {
+  name: string;
+  monthlyBudget: number;
+  startingBalance: number;
+  theme: ThemeMode;
 }
 
-export interface AppState {
+export interface AppData {
   transactions: Transaction[];
-  savingsGoals: SavingsGoal[];
+  goals: Goal[];
   subscriptions: Subscription[];
-  budgets: Budget[];
-  monthlyIncome: number;
-  currency: string;
-  colorScheme: 'dark' | 'light';
+  settings: Settings;
 }
+
+export const DEFAULT_SETTINGS: Settings = {
+  name: "",
+  monthlyBudget: 2000,
+  startingBalance: 0,
+  theme: "dark",
+};
+
+export const EMPTY_DATA: AppData = {
+  transactions: [],
+  goals: [],
+  subscriptions: [],
+  settings: DEFAULT_SETTINGS,
+};

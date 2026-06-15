@@ -1,67 +1,56 @@
-'use client';
-import { usePathname, useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
-import { Home, CreditCard, BarChart3, Target, User } from 'lucide-react';
+"use client";
 
-const tabs = [
-  { path: '/', icon: Home, label: 'Home' },
-  { path: '/spending', icon: CreditCard, label: 'Spending' },
-  { path: '/analytics', icon: BarChart3, label: 'Analytics' },
-  { path: '/savings', icon: Target, label: 'Savings' },
-  { path: '/profile', icon: User, label: 'Profile' },
+import { motion } from "framer-motion";
+import { ChartPie, House, ReceiptText, Settings, Target } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+const TABS = [
+  { href: "/", label: "Home", icon: House },
+  { href: "/spending", label: "Spending", icon: ReceiptText },
+  { href: "/analytics", label: "Analytics", icon: ChartPie },
+  { href: "/savings", label: "Savings", icon: Target },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 export default function BottomNav() {
   const pathname = usePathname();
-  const router = useRouter();
 
   return (
-    <nav
-      className="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-50 px-2"
-      style={{ paddingBottom: 'calc(8px + env(safe-area-inset-bottom, 0px))' }}
-    >
-      <div
-        className="glass rounded-3xl border border-white/10 px-2 py-2"
-        style={{ background: 'rgba(16, 16, 24, 0.92)' }}
-      >
-        <div className="flex items-center justify-around">
-          {tabs.map((tab) => {
-            const isActive = pathname === tab.path;
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.path}
-                onClick={() => router.push(tab.path)}
-                className="relative flex flex-col items-center gap-0.5 px-4 py-2 rounded-2xl transition-all duration-200 min-w-[56px]"
+    <nav className="glass-nav fixed inset-x-0 bottom-0 z-40 pb-safe">
+      <div className="mx-auto grid max-w-lg grid-cols-5">
+        {TABS.map(({ href, label, icon: Icon }) => {
+          const active =
+            href === "/" ? pathname === "/" : pathname.startsWith(href);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className="relative flex flex-col items-center gap-1 pb-2 pt-3"
+            >
+              {active && (
+                <motion.span
+                  layoutId="nav-pill"
+                  className="absolute -top-px h-0.5 w-10 rounded-full bg-accent"
+                  transition={{ type: "spring", stiffness: 400, damping: 32 }}
+                />
+              )}
+              <Icon
+                size={22}
+                strokeWidth={active ? 2.4 : 2}
+                className={active ? "text-accent" : "text-ink-3"}
+              />
+              <span
+                className={`text-[10px] font-semibold ${
+                  active ? "text-ink" : "text-ink-3"
+                }`}
               >
-                {isActive && (
-                  <motion.div
-                    layoutId="nav-indicator"
-                    className="absolute inset-0 rounded-2xl"
-                    style={{ background: 'rgba(124, 92, 252, 0.15)' }}
-                    transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                  />
-                )}
-                <motion.div
-                  animate={{ scale: isActive ? 1.1 : 1, y: isActive ? -1 : 0 }}
-                  transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                >
-                  <Icon
-                    size={22}
-                    strokeWidth={isActive ? 2.5 : 1.8}
-                    style={{ color: isActive ? '#7C5CFC' : '#4A4A65' }}
-                  />
-                </motion.div>
-                <span
-                  className="text-[10px] font-medium relative z-10"
-                  style={{ color: isActive ? '#7C5CFC' : '#4A4A65' }}
-                >
-                  {tab.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                {label}
+              </span>
+            </Link>
+          );
+        })}
       </div>
     </nav>
   );

@@ -1,269 +1,280 @@
-'use client';
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, X, Trash2, Calendar, AlertCircle } from 'lucide-react';
-import { useStore } from '@/lib/store';
-import { formatCurrency, getDaysUntil, generateId } from '@/lib/utils';
-import { CategoryId } from '@/lib/types';
+"use client";
 
-function AddSubModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { dispatch } = useStore();
-  const [name, setName] = useState('');
-  const [amount, setAmount] = useState('');
-  const [dueDay, setDueDay] = useState('1');
-  const [icon, setIcon] = useState('📱');
-  const [color, setColor] = useState('#7C5CFC');
+import { format } from "date-fns";
+import { motion } from "framer-motion";
+import { ArrowLeft, Bell, Check, Plus } from "lucide-react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import AnimatedNumber from "@/components/AnimatedNumber";
+import Sheet from "@/components/Sheet";
+import { Card, EmptyState, PageSkeleton } from "@/components/ui";
+import { upcomingSubscriptions } from "@/lib/analytics";
+import { money } from "@/lib/format";
+import { useStore } from "@/lib/store";
+import type { Subscription } from "@/lib/types";
 
-  const icons = ['📱', '🎬', '🎵', '🏋️', '☁️', '🎮', '📰', '🎓', '🛡️', '🏠', '💊', '🚗'];
-  const colors = ['#7C5CFC', '#FF6B6B', '#30C981', '#3B82F6', '#F59E0B', '#EC4899', '#10B981', '#1DB954'];
+const SUB_EMOJI = ["📺", "🎬", "🎧", "💪", "📱", "🛡️", "🚗", "☁️", "📰", "🎮"];
 
-  const handleAdd = () => {
-    if (!name || !amount) return;
-    dispatch({
-      type: 'ADD_SUBSCRIPTION',
-      payload: {
-        id: generateId(),
-        name,
-        amount: parseFloat(amount),
-        dueDay: parseInt(dueDay),
-        category: 'subscriptions' as CategoryId,
-        icon,
-        color,
-        active: true,
-      },
-    });
-    setName(''); setAmount(''); setDueDay('1'); setIcon('📱');
-    onClose();
-  };
+export default function SubscriptionsPage() {
+  const { data, hydrated, addSubscription, updateSubscription, deleteSubscription, paySubscription } =
+    useStore();
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Subscription | null>(null);
+  const [justPaid, setJustPaid] = useState<string | null>(null);
+
+  const upcoming = useMemo(() => upcomingSubscriptions(data.subscriptions), [data.subscriptions]);
+  const monthlyTotal = data.subscriptions.reduce((a, s) => a + s.amount, 0);
+
+  if (!hydrated) return <PageSkeleton />;
 
   return (
-    <AnimatePresence>
-      {open && (
-        <>
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            onClick={onClose} className="fixed inset-0 z-50"
-            style={{ background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(8px)' }}
-          />
-          <motion.div
-            initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
-            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            className="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-50 rounded-t-3xl p-5"
-            style={{ background: '#1A1A27', paddingBottom: 'calc(24px + env(safe-area-inset-bottom, 0px))' }}
+    <div className="space-y-5">
+      <header className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Link
+            href="/"
+            aria-label="Back to dashboard"
+            className="pressable -ml-1 grid h-10 w-10 place-items-center rounded-full text-ink-2"
           >
-            <div className="flex justify-center mb-3">
-              <div className="w-10 h-1 rounded-full" style={{ background: 'rgba(255,255,255,0.2)' }} />
-            </div>
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-bold text-white">New Subscription</h2>
-              <button
-                onClick={onClose}
-                className="w-8 h-8 rounded-full flex items-center justify-center"
-                style={{ background: 'rgba(255,255,255,0.08)' }}
+            <ArrowLeft size={22} />
+          </Link>
+          <div>
+            <h1 className="text-[26px] font-bold tracking-tight">Subscriptions</h1>
+            <p className="text-sm font-medium text-ink-2">Recurring bills, all in one place</p>
+          </div>
+        </div>
+        <button
+          onClick={() => setFormOpen(true)}
+          aria-label="Add subscription"
+          className="pressable grid h-10 w-10 place-items-center rounded-full bg-accent-soft text-accent"
+        >
+          <Plus size={20} strokeWidth={2.5} />
+        </button>
+      </header>
+
+      <Card className="hero-card text-center !py-7">
+        <p className="text-[12px] font-semibold uppercase tracking-widest text-white/55">
+          Monthly recurring
+        </p>
+        <p className="mt-1 text-4xl font-bold tracking-tight">
+          <AnimatedNumber value={monthlyTotal} />
+        </p>
+        <p className="mt-1 text-[13px] font-medium text-white/55">
+          {data.subscriptions.length} active · {money(monthlyTotal * 12)} / year
+        </p>
+      </Card>
+
+      {data.subscriptions.length === 0 ? (
+        <EmptyState
+          emoji="🔁"
+          title="No subscriptions tracked"
+          body="Add Netflix, Spotify, the gym — anything that bills you monthly — and never get surprised again."
+        >
+          <button
+            onClick={() => setFormOpen(true)}
+            className="pressable rounded-2xl bg-accent py-3.5 text-sm font-bold text-black/85"
+          >
+            Add a subscription
+          </button>
+        </EmptyState>
+      ) : (
+        <div className="space-y-3">
+          {upcoming.map(({ sub, due, daysUntil }, i) => {
+            const dueSoon = daysUntil <= 3;
+            return (
+              <motion.div
+                key={sub.id}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.05, duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
               >
-                <X size={16} color="white" />
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-2 mb-4">
-              {icons.map(ic => (
-                <button
-                  key={ic} onClick={() => setIcon(ic)}
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-xl"
-                  style={{
-                    background: icon === ic ? `${color}30` : 'rgba(255,255,255,0.06)',
-                    border: icon === ic ? `1px solid ${color}` : '1px solid transparent',
-                  }}
-                >
-                  {ic}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex gap-2 mb-4">
-              {colors.map(c => (
-                <button
-                  key={c} onClick={() => setColor(c)}
-                  className="w-7 h-7 rounded-full border-2 transition-all"
-                  style={{ background: c, borderColor: color === c ? 'white' : 'transparent' }}
-                />
-              ))}
-            </div>
-
-            <input
-              type="text" placeholder="Service name" value={name}
-              onChange={e => setName(e.target.value)}
-              className="w-full px-4 py-3.5 rounded-2xl text-sm text-white mb-3"
-              style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
-            />
-            <div className="flex gap-3 mb-5">
-              <input
-                type="number" placeholder="Amount ($)" value={amount}
-                onChange={e => setAmount(e.target.value)}
-                className="flex-1 px-4 py-3.5 rounded-2xl text-sm text-white"
-                style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
-              />
-              <input
-                type="number" placeholder="Due day" value={dueDay}
-                onChange={e => setDueDay(e.target.value)}
-                min="1" max="31"
-                className="w-28 px-4 py-3.5 rounded-2xl text-sm text-white"
-                style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
-              />
-            </div>
-
-            <motion.button
-              whileTap={{ scale: 0.97 }} onClick={handleAdd}
-              className="w-full py-4 rounded-2xl text-base font-bold text-white"
-              style={{ background: 'linear-gradient(135deg, #7C5CFC, #5B8AF2)' }}
-            >
-              Add Subscription
-            </motion.button>
-          </motion.div>
-        </>
+                <Card className="flex items-center gap-4 !p-4">
+                  <button
+                    onClick={() => setEditing(sub)}
+                    className="flex min-w-0 flex-1 items-center gap-4 text-left"
+                  >
+                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-surface-2 text-2xl">
+                      {sub.emoji}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-bold">{sub.name}</span>
+                      <span
+                        className={`flex items-center gap-1 text-xs font-semibold ${
+                          dueSoon ? "text-danger" : "text-ink-3"
+                        }`}
+                      >
+                        {dueSoon && <Bell size={11} />}
+                        {daysUntil === 0
+                          ? "Due today"
+                          : daysUntil === 1
+                            ? "Due tomorrow"
+                            : `Due ${format(due, "MMM d")} · in ${daysUntil} days`}
+                      </span>
+                    </span>
+                    <span className="tnum text-[15px] font-bold">{money(sub.amount)}</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      paySubscription(sub.id);
+                      setJustPaid(sub.id);
+                      navigator.vibrate?.(10);
+                      setTimeout(() => setJustPaid(null), 1800);
+                    }}
+                    aria-label={`Mark ${sub.name} paid`}
+                    className={`pressable grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors ${
+                      justPaid === sub.id
+                        ? "bg-accent text-black/85"
+                        : "bg-surface-2 text-ink-2"
+                    }`}
+                  >
+                    <Check size={16} strokeWidth={2.8} />
+                  </button>
+                </Card>
+              </motion.div>
+            );
+          })}
+          <p className="px-2 text-center text-xs font-medium text-ink-3">
+            Tap ✓ to log this month&apos;s payment as an expense
+          </p>
+        </div>
       )}
-    </AnimatePresence>
+
+      <Sheet
+        open={formOpen || !!editing}
+        onClose={() => {
+          setFormOpen(false);
+          setEditing(null);
+        }}
+        title={editing ? "Edit subscription" : "New subscription"}
+      >
+        <SubForm
+          key={editing?.id ?? "new"}
+          initial={editing ?? undefined}
+          onSubmit={(sub) => {
+            if (editing) updateSubscription(editing.id, sub);
+            else addSubscription(sub);
+            setFormOpen(false);
+            setEditing(null);
+          }}
+          onDelete={
+            editing
+              ? () => {
+                  deleteSubscription(editing.id);
+                  setEditing(null);
+                }
+              : undefined
+          }
+        />
+      </Sheet>
+    </div>
   );
 }
 
-export default function SubscriptionsPage() {
-  const { state, dispatch } = useStore();
-  const [showAdd, setShowAdd] = useState(false);
+function SubForm({
+  initial,
+  onSubmit,
+  onDelete,
+}: {
+  initial?: Subscription;
+  onSubmit: (s: Omit<Subscription, "id">) => void;
+  onDelete?: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [emoji, setEmoji] = useState(initial?.emoji ?? "📺");
+  const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
+  const [dueDay, setDueDay] = useState(initial ? String(initial.dueDay) : "1");
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const activeSubs = state.subscriptions.filter(s => s.active);
-  const monthlyTotal = activeSubs.reduce((sum, s) => sum + s.amount, 0);
-  const yearlyTotal = monthlyTotal * 12;
-
-  const withDays = activeSubs
-    .map(s => ({ ...s, daysUntil: getDaysUntil(s.dueDay) }))
-    .sort((a, b) => a.daysUntil - b.daysUntil);
-
-  const upcoming = withDays.filter(s => s.daysUntil <= 7);
+  const parsed = parseFloat(amount);
+  const day = parseInt(dueDay, 10);
+  const valid = name.trim().length > 0 && !isNaN(parsed) && parsed > 0 && day >= 1 && day <= 28;
 
   return (
-    <div className="min-h-screen page-transition" style={{ background: '#0A0A12' }}>
-      <div
-        className="px-5 pt-14 pb-6"
-        style={{ background: 'linear-gradient(160deg, #0F0A22 0%, #0A0A12 100%)' }}
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!valid) return;
+        onSubmit({
+          name: name.trim(),
+          emoji,
+          amount: Math.round(parsed * 100) / 100,
+          dueDay: day,
+          category: "subscriptions",
+        });
+      }}
+      className="space-y-5"
+    >
+      <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 py-1">
+        {SUB_EMOJI.map((e) => (
+          <button
+            key={e}
+            type="button"
+            onClick={() => setEmoji(e)}
+            className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-2xl transition-all ${
+              emoji === e ? "bg-accent-soft ring-2 ring-accent" : "bg-surface-2"
+            }`}
+          >
+            {e}
+          </button>
+        ))}
+      </div>
+
+      <input
+        type="text"
+        placeholder="Name (e.g. Netflix)"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        className="w-full rounded-2xl bg-surface-2 px-4 py-3.5 text-[15px] outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-accent/50"
+      />
+
+      <div className="flex gap-3">
+        <div className="flex flex-1 items-center rounded-2xl bg-surface-2 px-4">
+          <span className="text-ink-3">$</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="0.01"
+            placeholder="Monthly cost"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className="tnum w-full bg-transparent px-2 py-3.5 text-[15px] outline-none placeholder:text-ink-3"
+          />
+        </div>
+        <div className="flex flex-1 items-center gap-2 rounded-2xl bg-surface-2 px-4">
+          <span className="whitespace-nowrap text-[13px] font-medium text-ink-3">Due day</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max="28"
+            value={dueDay}
+            onChange={(e) => setDueDay(e.target.value)}
+            className="tnum w-full bg-transparent py-3.5 text-[15px] outline-none"
+          />
+        </div>
+      </div>
+      <p className="-mt-3 px-1 text-[11px] font-medium text-ink-3">
+        Day of the month (1–28) the payment is due
+      </p>
+
+      <button
+        type="submit"
+        disabled={!valid}
+        className="pressable w-full rounded-2xl bg-accent py-4 text-[15px] font-bold text-black/85 disabled:opacity-35"
       >
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-white">Subscriptions</h1>
-            <p className="text-white/40 text-sm mt-0.5">Recurring payments</p>
-          </div>
-          <motion.button
-            whileTap={{ scale: 0.95 }} onClick={() => setShowAdd(true)}
-            className="w-10 h-10 rounded-2xl flex items-center justify-center"
-            style={{ background: 'linear-gradient(135deg, #7C5CFC, #5B8AF2)' }}
-          >
-            <Plus size={20} color="white" />
-          </motion.button>
-        </div>
+        {initial ? "Save subscription" : "Add subscription"}
+      </button>
 
-        <div className="grid grid-cols-2 gap-3 mt-5">
-          <div
-            className="p-4 rounded-2xl"
-            style={{ background: 'rgba(255, 107, 107, 0.1)', border: '1px solid rgba(255, 107, 107, 0.2)' }}
-          >
-            <p className="text-xs text-white/50 mb-1">Monthly Total</p>
-            <p className="text-xl font-bold" style={{ color: '#FF6B6B' }}>{formatCurrency(monthlyTotal)}</p>
-          </div>
-          <div
-            className="p-4 rounded-2xl"
-            style={{ background: 'rgba(255, 107, 107, 0.06)', border: '1px solid rgba(255, 107, 107, 0.12)' }}
-          >
-            <p className="text-xs text-white/50 mb-1">Yearly Total</p>
-            <p className="text-xl font-bold text-white">{formatCurrency(yearlyTotal)}</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="px-5 py-4 space-y-5 pb-10">
-        {upcoming.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="p-4 rounded-2xl flex items-start gap-3"
-            style={{ background: 'rgba(255, 195, 0, 0.08)', border: '1px solid rgba(255, 195, 0, 0.2)' }}
-          >
-            <AlertCircle size={18} color="#FFC300" className="mt-0.5 flex-shrink-0" />
-            <div>
-              <p className="text-sm font-semibold text-white">Upcoming payments</p>
-              <p className="text-xs text-white/50 mt-0.5">
-                {upcoming.map(s => s.name).join(', ')} due within 7 days
-              </p>
-            </div>
-          </motion.div>
-        )}
-
-        <div className="space-y-3">
-          {withDays.map((sub, i) => (
-            <motion.div
-              key={sub.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.06 }}
-              className="flex items-center gap-3 p-4 rounded-2xl"
-              style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}
-            >
-              <div
-                className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl flex-shrink-0"
-                style={{ background: `${sub.color}20` }}
-              >
-                {sub.icon}
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-white">{sub.name}</p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <Calendar size={11} color="rgba(255,255,255,0.3)" />
-                  <p className="text-xs text-white/40">
-                    {sub.daysUntil === 0
-                      ? 'Due today'
-                      : sub.daysUntil === 1
-                      ? 'Due tomorrow'
-                      : `Due in ${sub.daysUntil} days`}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="text-right">
-                  <p className="text-sm font-bold text-white">{formatCurrency(sub.amount)}</p>
-                  <p
-                    className="text-xs mt-0.5"
-                    style={{
-                      color:
-                        sub.daysUntil === 0
-                          ? '#FF6B6B'
-                          : sub.daysUntil <= 3
-                          ? '#FFC300'
-                          : 'rgba(255,255,255,0.25)',
-                    }}
-                  >
-                    /mo
-                  </p>
-                </div>
-                <button
-                  onClick={() => dispatch({ type: 'DELETE_SUBSCRIPTION', payload: sub.id })}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center"
-                  style={{ background: 'rgba(255,107,107,0.1)' }}
-                >
-                  <Trash2 size={13} color="#FF6B6B" />
-                </button>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-
-        {activeSubs.length === 0 && (
-          <div className="py-20 text-center">
-            <p className="text-5xl mb-3">📭</p>
-            <p className="text-white/40">No subscriptions added yet</p>
-            <p className="text-white/20 text-sm mt-1">Tap + to add your first subscription</p>
-          </div>
-        )}
-      </div>
-
-      <AddSubModal open={showAdd} onClose={() => setShowAdd(false)} />
-    </div>
+      {onDelete && (
+        <button
+          type="button"
+          onClick={() => (confirmDelete ? onDelete() : setConfirmDelete(true))}
+          className="pressable w-full rounded-2xl py-3 text-sm font-semibold text-danger"
+        >
+          {confirmDelete ? "Tap again to confirm delete" : "Delete subscription"}
+        </button>
+      )}
+    </form>
   );
 }

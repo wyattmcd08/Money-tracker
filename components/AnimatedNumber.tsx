@@ -1,61 +1,29 @@
-'use client';
-import { useEffect, useRef, useState } from 'react';
+"use client";
 
-interface Props {
+import { useMotionValueEvent, useSpring } from "framer-motion";
+import { useEffect, useState } from "react";
+import { money } from "@/lib/format";
+
+interface AnimatedNumberProps {
   value: number;
-  duration?: number;
-  prefix?: string;
-  suffix?: string;
-  decimals?: number;
+  format?: (n: number) => string;
   className?: string;
 }
 
+/** Spring-animated counter with tabular figures */
 export default function AnimatedNumber({
   value,
-  duration = 1000,
-  prefix = '',
-  suffix = '',
-  decimals = 0,
-  className = '',
-}: Props) {
-  const [display, setDisplay] = useState(0);
-  const startTime = useRef<number | null>(null);
-  const startValue = useRef(0);
-  const rafId = useRef<number | null>(null);
+  format = money,
+  className,
+}: AnimatedNumberProps) {
+  const spring = useSpring(0, { stiffness: 90, damping: 24, mass: 0.8 });
+  const [display, setDisplay] = useState(() => format(0));
 
   useEffect(() => {
-    startValue.current = display;
-    startTime.current = null;
+    spring.set(value);
+  }, [value, spring]);
 
-    const animate = (timestamp: number) => {
-      if (!startTime.current) startTime.current = timestamp;
-      const progress = Math.min((timestamp - startTime.current) / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3); // ease out cubic
-      setDisplay(startValue.current + (value - startValue.current) * eased);
-      if (progress < 1) {
-        rafId.current = requestAnimationFrame(animate);
-      } else {
-        setDisplay(value);
-      }
-    };
+  useMotionValueEvent(spring, "change", (v) => setDisplay(format(v)));
 
-    rafId.current = requestAnimationFrame(animate);
-    return () => {
-      if (rafId.current) cancelAnimationFrame(rafId.current);
-    };
-  }, [value]);
-
-  const formatted = display.toFixed(decimals);
-  const parts = formatted.split('.');
-  const intStr = parseInt(parts[0]).toLocaleString();
-  const decStr = parts[1] ? `.${parts[1]}` : '';
-
-  return (
-    <span className={className}>
-      {prefix}
-      {intStr}
-      {decStr}
-      {suffix}
-    </span>
-  );
+  return <span className={`tnum ${className ?? ""}`}>{display}</span>;
 }

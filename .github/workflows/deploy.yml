@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - claude/premium-finance-app-5JDYw
+      - claude/premium-money-tracker-gm1daf
   workflow_dispatch:
 
 permissions:
